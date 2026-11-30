@@ -24,6 +24,7 @@ export function registerGetCommentsSummary(server: McpServer, service: CommentsS
       const summary = await service.getSummary(file);
       const lines: string[] = [];
 
+      if (summary.notice) lines.push(summary.notice, "");
       lines.push(
         `Comments: ${summary.total} total, ${summary.open} open, ${summary.resolved} resolved.`,
       );

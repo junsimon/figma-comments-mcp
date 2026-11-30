@@ -1,4 +1,4 @@
-import type { FigmaClient } from "./client.js";
+import { FigmaRateLimitError, type FigmaClient } from "./client.js";
 import type { BoundingBox, FigmaNode, FileResponse } from "./types.js";
 
 export interface IndexedNode {
@@ -80,12 +80,21 @@ interface CacheEntry {
   expiresAt: number;
 }
 
+interface BlockedEntry {
+  error: FigmaRateLimitError;
+  until: number;
+}
+
 /**
  * In-memory, TTL'd cache of file tree indexes keyed by file key. The tree can be
  * large, so we fetch it at most once per TTL window and reuse across comments.
+ *
+ * A rate-limited fetch is remembered until Figma's Retry-After passes, so later
+ * calls fail immediately instead of sending requests Figma will refuse.
  */
 export class TreeCache {
   private readonly cache = new Map<string, CacheEntry>();
+  private readonly blocked = new Map<string, BlockedEntry>();
 
   constructor(
     private readonly client: FigmaClient,
@@ -95,11 +104,31 @@ export class TreeCache {
   ) {}
 
   async get(fileKey: string): Promise<FileTreeIndex> {
+    const now = this.now();
     const entry = this.cache.get(fileKey);
-    if (entry && entry.expiresAt > this.now()) {
+    if (entry && entry.expiresAt > now) {
       return entry.index;
     }
-    const file = await this.client.getFile(fileKey, this.depth);
+
+    const block = this.blocked.get(fileKey);
+    if (block && block.until > now) {
+      throw new FigmaRateLimitError(
+        { ...block.error.info, retryAfterSec: (block.until - now) / 1000 },
+        { now },
+      );
+    }
+    this.blocked.delete(fileKey);
+
+    let file;
+    try {
+      file = await this.client.getFile(fileKey, this.depth);
+    } catch (err) {
+      if (err instanceof FigmaRateLimitError && err.info.retryAfterSec !== undefined) {
+        const until = this.now() + err.info.retryAfterSec * 1000;
+        this.blocked.set(fileKey, { error: err, until });
+      }
+      throw err;
+    }
     const index = new FileTreeIndex(file);
     this.cache.set(fileKey, { index, expiresAt: this.now() + this.ttlMs });
     return index;

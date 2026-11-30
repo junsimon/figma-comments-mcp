@@ -3,7 +3,7 @@
 // so any change to how the client waits or gives up must show up here.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FigmaApiError, FigmaClient } from "../src/figma/client.js";
+import { FigmaApiError, FigmaClient, FigmaRateLimitError } from "../src/figma/client.js";
 
 const KEY = "FixtureKey123"; // gitleaks:allow (fake Figma file key, not a secret)
 
@@ -25,11 +25,15 @@ function scripted(...responses: Array<() => Response>) {
 }
 
 const ok = (body: unknown) => () => new Response(JSON.stringify(body), { status: 200 });
-const rateLimited = (retryAfter?: string) => () =>
+const rateLimited = (retryAfter?: string, extra: Record<string, string> = {}) => () =>
   new Response("", {
     status: 429,
-    headers: retryAfter === undefined ? {} : { "retry-after": retryAfter },
+    headers: { ...extra, ...(retryAfter === undefined ? {} : { "retry-after": retryAfter }) },
   });
+
+/** What Figma sends a Starter-plan View/Collab seat once Tier 1's monthly cap is used up. */
+const STARTER_CAP = { "x-figma-plan-tier": "starter", "x-figma-rate-limit-type": "low" };
+const TEN_DAYS = String(10 * 24 * 60 * 60);
 
 describe("requests", () => {
   it("authenticates with the token header and asks for markdown comments", async () => {
@@ -108,9 +112,9 @@ describe("rate limiting (429)", () => {
     );
     const result = new FigmaClient("t", fetchImpl).listComments(KEY);
     const assertion = expect(result).rejects.toMatchObject({
-      name: "FigmaApiError",
+      name: "FigmaRateLimitError",
       status: 429,
-      message: expect.stringContaining("retries exhausted"),
+      message: `Figma API 429 (rate limited) on GET /v1/files/${KEY}/comments. Gave up after 3 retries. Try again shortly.`,
     });
 
     expect(calls).toHaveLength(1);
@@ -129,5 +133,53 @@ describe("rate limiting (429)", () => {
     await vi.advanceTimersByTimeAsync(1000);
     await expect(result).resolves.toEqual([]);
     expect(calls).toHaveLength(2);
+  });
+
+  it("still waits out a Retry-After of exactly 30 seconds", async () => {
+    const { fetchImpl, calls } = scripted(rateLimited("30"), ok({ comments: [] }));
+    const result = new FigmaClient("t", fetchImpl).listComments(KEY);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(result).resolves.toEqual([]);
+  });
+
+  it("fails fast on a longer Retry-After, saying which limit was hit and when it resets", async () => {
+    // A used-up monthly cap answers with a Retry-After of days. Sleeping
+    // through it would hang the tool call (this test would time out).
+    vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+    const { fetchImpl, calls } = scripted(rateLimited(TEN_DAYS, STARTER_CAP));
+
+    const err = await new FigmaClient("t", fetchImpl).getFile(KEY, 4).catch((e) => e);
+    expect(calls).toHaveLength(1);
+    expect(err).toBeInstanceOf(FigmaRateLimitError);
+    expect(err).toBeInstanceOf(FigmaApiError);
+    expect(err).toMatchObject({
+      status: 429,
+      info: {
+        endpoint: `GET /v1/files/${KEY}`,
+        retryAfterSec: 864_000,
+        planTier: "starter",
+        rateLimitType: "low",
+      },
+      resetAt: new Date("2026-12-10T12:00:00Z"),
+    });
+    expect(err.message).toMatchInlineSnapshot(`"Figma API 429 (rate limited) on GET /v1/files/FixtureKey123 — plan tier: starter, rate-limit type: low (View/Collab seat). Figma says retry in about 10 days (around 2026-12-10 12:00 UTC). On Starter plans, View/Collab seats get only 20 GET file / GET images requests a month; a Full or Dev seat, or a paid plan, raises the limit."`);
+  });
+
+  it("only mentions the monthly cap for GET file and GET images", async () => {
+    const { fetchImpl } = scripted(rateLimited("60", STARTER_CAP));
+    const err = await new FigmaClient("t", fetchImpl).listComments(KEY).catch((e) => e);
+    expect(err).toBeInstanceOf(FigmaRateLimitError);
+    expect(err.message).toContain("rate-limit type: low (View/Collab seat)");
+    expect(err.message).not.toContain("a month");
+  });
+
+  it("reads an HTTP-date Retry-After as seconds from now", async () => {
+    vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+    const { fetchImpl } = scripted(rateLimited("Wed, 02 Dec 2026 12:00:00 GMT"));
+    const err = await new FigmaClient("t", fetchImpl).getImages(KEY, ["1:3"]).catch((e) => e);
+    expect(err).toBeInstanceOf(FigmaRateLimitError);
+    expect(err.info).toMatchObject({ endpoint: `GET /v1/images/${KEY}`, retryAfterSec: 172_800 });
   });
 });
