@@ -18,7 +18,8 @@ export class CommentsService {
 
   constructor(
     readonly config: Config,
-    fetchImpl: typeof fetch = fetch,
+    /** Used for every outbound request (Figma API and rendered-image downloads). */
+    readonly fetchImpl: typeof fetch = fetch,
   ) {
     this.client = new FigmaClient(config.token, fetchImpl);
     this.tree = new TreeCache(this.client, config.treeTtlMs, config.treeDepth);

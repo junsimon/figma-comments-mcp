@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CommentsService } from "../service.js";
 import { formatThread } from "../format.js";
 import { isResolved } from "../figma/threads.js";
-import { safe, text } from "./helpers.js";
+import { safe, text, toolInput } from "./helpers.js";
 
 const inputSchema = {
   file: z.string().describe("Figma file URL or bare file key."),
@@ -20,7 +20,7 @@ export function registerGetCommentThread(server: McpServer, service: CommentsSer
       description:
         "Return one full comment thread (root + all replies + reactions + resolved state + " +
         "target node) for a given comment id. Accepts a reply id and resolves to its root thread.",
-      inputSchema,
+      inputSchema: toolInput(inputSchema),
     },
     safe(async ({ file, comment_id }) => {
       const result = await service.getThread(file, comment_id);

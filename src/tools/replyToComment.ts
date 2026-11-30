@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CommentsService } from "../service.js";
 import { parseFigmaRef } from "../figma/url.js";
-import { safe, text, json } from "./helpers.js";
+import { safe, text, json, toolInput } from "./helpers.js";
 
 const inputSchema = {
   file: z.string().describe("Figma file URL or bare file key."),
@@ -25,7 +25,7 @@ export function registerReplyToComment(server: McpServer, service: CommentsServi
         "Post a reply to a comment thread. Writes to a shared file — defaults to dry_run preview; " +
         "pass dry_run:false to actually post. (The REST API has no resolve endpoint; a reply or " +
         "reaction is the machine-writable 'addressed' signal.)",
-      inputSchema,
+      inputSchema: toolInput(inputSchema),
     },
     safe(async ({ file, comment_id, message, dry_run }) => {
       const { fileKey } = parseFigmaRef(file);

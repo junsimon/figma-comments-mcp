@@ -113,14 +113,6 @@ function parseRetryAfter(value: string | null, now: number): number | undefined 
   return Number.isFinite(date) ? Math.max(0, (date - now) / 1000) : undefined;
 }
 
-export interface FigmaClientOptions {
-  /** Longest Retry-After (seconds) to sleep through before failing fast. */
-  maxRetryAfterSec?: number;
-  /** Injectable for tests. */
-  sleep?: (ms: number) => Promise<void>;
-  now?: () => number;
-}
-
 interface ReactionsResponse {
   reactions: Reaction[];
   pagination?: { next_page?: string | null };
@@ -138,19 +130,10 @@ function sleep(ms: number): Promise<void> {
 }
 
 export class FigmaClient {
-  private readonly maxRetryAfterSec: number;
-  private readonly sleep: (ms: number) => Promise<void>;
-  private readonly now: () => number;
-
   constructor(
     private readonly token: string,
     private readonly fetchImpl: typeof fetch = fetch,
-    opts: FigmaClientOptions = {},
-  ) {
-    this.maxRetryAfterSec = opts.maxRetryAfterSec ?? MAX_RETRY_AFTER_SEC;
-    this.sleep = opts.sleep ?? sleep;
-    this.now = opts.now ?? Date.now;
-  }
+  ) {}
 
   // --- Reads ---
 
@@ -240,7 +223,7 @@ export class FigmaClient {
       const res = await this.fetchImpl(url, init);
 
       if (res.status === 429) {
-        const now = this.now();
+        const now = Date.now();
         const info: RateLimitInfo = {
           endpoint: `${init.method} ${path.split("?")[0]}`,
           retryAfterSec: parseRetryAfter(res.headers.get("retry-after"), now),
@@ -248,7 +231,7 @@ export class FigmaClient {
           rateLimitType: res.headers.get("x-figma-rate-limit-type")?.trim() || undefined,
         };
         // A monthly cap answers with a Retry-After of days: fail fast, don't hang.
-        if (info.retryAfterSec !== undefined && info.retryAfterSec > this.maxRetryAfterSec) {
+        if (info.retryAfterSec !== undefined && info.retryAfterSec > MAX_RETRY_AFTER_SEC) {
           throw new FigmaRateLimitError(info, { now });
         }
         if (attempt >= MAX_RETRIES) {
@@ -258,7 +241,7 @@ export class FigmaClient {
           ? info.retryAfterSec * 1000
           : 2 ** attempt * 1000;
         attempt += 1;
-        await this.sleep(delay);
+        await sleep(delay);
         continue;
       }
 
