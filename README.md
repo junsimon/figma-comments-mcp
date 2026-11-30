@@ -220,7 +220,7 @@ So on a Starter plan, even with a Full seat, and with a View or Collab seat on a
 
 - `list_comments`, `get_comments_summary` and `get_comment_thread` still return every comment, with a one-line note that layer names weren't resolved. Each target shows only its pinned node id.
 - `render_comment_target` fails with an error that names the plan tier, the seat's rate-limit type and when the limit resets.
-- The server never waits out a `Retry-After` longer than 30 seconds. It returns an error instead of hanging.
+- The server waits at most 30 seconds in total on `Retry-After`s within one call. It returns an error instead of hanging.
 
 Every file-tree fetch counts against that budget. On Starter, raise `FIGMA_TREE_TTL_MS` (for example to `3600000`, one hour) so the tree is reused for longer.
 

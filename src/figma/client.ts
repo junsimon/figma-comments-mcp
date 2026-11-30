@@ -228,6 +228,7 @@ export class FigmaClient {
     };
 
     let attempt = 0;
+    let waitedMs = 0;
     while (true) {
       const res = await this.fetchImpl(url, init);
 
@@ -249,7 +250,13 @@ export class FigmaClient {
         const delay = info.retryAfterSec && info.retryAfterSec > 0
           ? info.retryAfterSec * 1000
           : 2 ** attempt * 1000;
+        // Cap the whole call, not just each wait: several short Retry-Afters
+        // in a row would otherwise outlast a typical MCP client timeout.
+        if (waitedMs + delay > MAX_RETRY_AFTER_SEC * 1000) {
+          throw new FigmaRateLimitError(info, { now, retries: attempt });
+        }
         attempt += 1;
+        waitedMs += delay;
         await sleep(delay);
         continue;
       }

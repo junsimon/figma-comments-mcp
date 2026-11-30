@@ -1,7 +1,7 @@
 {
   "name": "figma-comments-mcp",
-  "version": "0.1.0",
-  "description": "Local MCP server that lets Claude read, understand, and act on comments in Figma and FigJam — the layer the official Figma Dev Mode MCP is missing.",
+  "version": "0.2.0",
+  "description": "Local MCP server that lets Claude read, understand, and act on comments in Figma and FigJam: threads pinned to the layers they're about, plus replies, reactions and new comments.",
   "type": "module",
   "bin": {
     "figma-comments-mcp": "dist/index.js",
