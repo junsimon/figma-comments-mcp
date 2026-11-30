@@ -12,7 +12,9 @@ npm install
 cp .env.example .env   # then add your FIGMA_TOKEN
 ```
 
-Node 20+ is required (see `.nvmrc`).
+Node 20+ is required (see `.nvmrc`). Running the tests needs Node 20.19 or later,
+because Vite (which Vitest runs on) needs it; the built server itself runs on any
+Node 20+.
 
 ## Workflow
 
