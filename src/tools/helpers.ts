@@ -30,6 +30,16 @@ export interface ToolResult {
   [key: string]: unknown;
 }
 
+/**
+ * Appended to the read-tool descriptions. The Figma REST API returns no
+ * attachment data on comments (verified 2026-11), but the official Figma MCP's
+ * get_comments does, so point the assistant there instead of letting it guess.
+ */
+export const ATTACHMENTS_NOTE =
+  " Images attached to comments (e.g. pasted screenshots) are not included: the Figma REST " +
+  "API does not expose them. If a comment may contain an image, read it with the official " +
+  "Figma MCP's get_comments tool, which returns a temporary URL for each attachment.";
+
 export function text(value: string): ToolResult {
   return { content: [{ type: "text", text: value }] };
 }

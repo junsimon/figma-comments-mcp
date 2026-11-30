@@ -5,15 +5,15 @@
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
 [![Model Context Protocol](https://img.shields.io/badge/MCP-stdio-blue.svg)](https://modelcontextprotocol.io)
 
-A local [MCP](https://modelcontextprotocol.io) server that lets Claude (or any MCP client) **read, understand, and act on comments in Figma _and_ FigJam** — the layer the official Figma Dev Mode MCP doesn't expose.
+A local [MCP](https://modelcontextprotocol.io) server that lets Claude (or any MCP client) **read, understand, and act on comments in Figma _and_ FigJam** — with each comment tied to the exact layer it's pinned to, plus tools to reply, react, and post.
 
 Works on both **Figma design files** (`figma.com/design/…`) and **FigJam boards** (`figma.com/board/…`), so it fits the whole arc of a project: design reviews, design QA, and the messy collaborative middle — workshops, brainstorms, retros, and jams where the thinking lives in pinned comments on stickies and frames.
 
-**Why this exists:** clients, reviewers, and workshop participants leave most of their feedback as comments pinned onto the canvas. AI assistants can read the design itself — layers, screenshots, code — but not those pinned comments, so the feedback never actually makes it into the work. This server closes that gap: Claude reads the comments **and knows exactly which layer or sticky each one points to**, so _"make this blue"_ becomes _"make `Checkout / CTA Button` blue."_
+**Why this exists:** clients, reviewers, and workshop participants leave most of their feedback as comments pinned onto the canvas. AI assistants can read the design itself — layers, screenshots, code — but a pinned comment on its own doesn't say which layer it means, so the feedback rarely makes it into the work. This server closes that gap: Claude reads the comments **and knows exactly which layer or sticky each one points to**, so _"make this blue"_ becomes _"make `Checkout / CTA Button` blue."_
 
-The official Figma MCP gives an AI assistant the design tree, screenshots, variables, and code, but **not comments**. Clients, reviewers, and workshop participants leave most of their feedback as comments pinned onto the canvas. This server wraps the Figma REST comments API and, crucially, **resolves which node each comment is pinned to** — a layer in a design file, or a sticky/shape/section in a FigJam board (name + breadcrumb path + node id) — so feedback like _"make this blue"_ becomes actionable: _"comment on `Checkout / CTA Button` (node 1:360): make this blue."_
+The official Figma MCP gives an AI assistant the design tree, screenshots, variables, and code. It can now read comments too, but it **can't reply to, react to, or post them**. Clients, reviewers, and workshop participants leave most of their feedback as comments pinned onto the canvas. This server wraps the Figma REST comments API and, crucially, **resolves which node each comment is pinned to** — a layer in a design file, or a sticky/shape/section in a FigJam board (name + breadcrumb path + node id) — so feedback like _"make this blue"_ becomes actionable: _"comment on `Checkout / CTA Button` (node 1:360): make this blue."_
 
-It composes alongside the official Figma MCP — that one reads design structure and writes design changes; this one adds the missing comment layer.
+It composes alongside the official Figma MCP — that one reads design structure, writes design changes, and shows images attached to comments; this one handles the comment workflow: triage, layer-level context, and replies.
 
 ```
 ┌─────────┐   reads comments     ┌──────────────────────┐
@@ -58,6 +58,8 @@ It composes alongside the official Figma MCP — that one reads design structure
 
 > **Resolution limitation:** the Figma REST API has **no endpoint to resolve a comment** — `resolved_at` can only be set in the Figma UI. Use a reply or a `:white_check_mark:` reaction as the machine-writable "addressed" signal.
 
+> **Image attachments:** the Figma REST API doesn't expose images attached to comments, so this server can't see screenshots that reviewers paste into a comment. Figma's official MCP can: its `get_comments` tool returns a temporary URL for each attachment. When a comment might include an image, use that tool for it alongside this server. The read tools' descriptions tell the assistant the same thing.
+
 ## Sample output
 
 `get_comments_summary` returns an at-a-glance overview — counts, open threads grouped by where they sit, and a one-line digest of each:
@@ -87,7 +89,7 @@ Target: Checkout / CTA Button  (node 1:360)
   ✅ x1
 ```
 
-The `(node 1:360)` is the part the official Figma MCP can't give you: it tells the assistant precisely which layer the feedback is about.
+The `Checkout / CTA Button` path is the key part: it tells the assistant precisely which layer the feedback is about, by name rather than just a node id.
 
 ## How comment → node mapping works
 
@@ -203,9 +205,18 @@ During development you can skip the build with `npm run cli -- "<url>"` (via `ts
 
 All can be set in the environment or in `.env`.
 
-### Figma rate limits on Starter plans
+### Figma rate limits
 
-Since November 17, 2025, Figma counts GET file and GET images as [Tier 1](https://developers.figma.com/docs/rest-api/rate-limits/). With a **View or Collab seat on a Starter plan**, that's **up to 20 requests a month**. Comments are Tier 2 (up to 5 a minute for those seats), so they stay readable after the monthly budget runs out:
+Since November 17, 2025, Figma's [REST API limits](https://developers.figma.com/docs/rest-api/rate-limits/) depend on the endpoint's tier, your seat, and **the plan that owns the file**. A Full seat in another team doesn't help with a Starter-plan file. This server uses two tiers:
+
+| Endpoints | Starter plan, any seat | Paid plan, View or Collab seat | Paid plan, Full or Dev seat |
+|---|---|---|---|
+| **Tier 1:** GET file, GET images (layer names, `render_comment_target`) | **up to 20 a month** | **up to 20 a month** | 10 / 15 / 20 a minute |
+| **Tier 2:** comments and reactions, read and write | up to 5 a minute | up to 5 a minute | 25 / 50 / 100 a minute |
+
+Paid-plan Full/Dev numbers are for Professional / Organization / Enterprise. Figma notes that the "up to" limits can be lower when demand is high.
+
+So on a Starter plan, even with a Full seat, and with a View or Collab seat on any plan, the monthly Tier 1 budget runs out long before comments do. When it does:
 
 - `list_comments`, `get_comments_summary` and `get_comment_thread` still return every comment, with a one-line note that layer names weren't resolved. Each target shows only its pinned node id.
 - `render_comment_target` fails with an error that names the plan tier, the seat's rate-limit type and when the limit resets.

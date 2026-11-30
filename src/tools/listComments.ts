@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CommentsService } from "../service.js";
 import { formatThreadList } from "../format.js";
-import { safe, text, json, toolInput, type ToolResult } from "./helpers.js";
+import { safe, text, json, toolInput, type ToolResult, ATTACHMENTS_NOTE } from "./helpers.js";
 
 const inputSchema = {
   file: z
@@ -30,7 +30,8 @@ export function registerListComments(server: McpServer, service: CommentsService
       description:
         "List comment threads on a Figma file, grouped by thread and enriched with the design " +
         "node each thread is pinned to (layer name + breadcrumb path + node id). Defaults to " +
-        "open threads only. Coordinate-only pins are resolved heuristically and flagged [inferred].",
+        "open threads only. Coordinate-only pins are resolved heuristically and flagged [inferred]." +
+        ATTACHMENTS_NOTE,
       inputSchema: toolInput(inputSchema),
     },
     safe(async ({ file, include_resolved, as_markdown, raw }): Promise<ToolResult> => {

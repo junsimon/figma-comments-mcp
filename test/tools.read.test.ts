@@ -294,8 +294,8 @@ describe("render_comment_target", () => {
 });
 
 describe("when Figma's monthly limit for file reads is used up (Starter plan)", () => {
-  // GET file and GET images are Tier 1: up to 20 a month for View/Collab seats
-  // on Starter. Comments are Tier 2, so they must still come back, without
+  // GET file and GET images are Tier 1: up to 20 a month on Starter for every
+  // seat. Comments are Tier 2, so they must still come back, without
   // layer names, instead of every read tool failing.
   const TIER_1 = /^\/v1\/(files\/[^/]+|images\/[^/]+)$/;
   const monthlyCap = () =>
@@ -423,7 +423,7 @@ describe("when Figma's monthly limit for file reads is used up (Starter plan)", 
     h = await connect({ fake: monthlyCap() });
     const byComment = await h.call("render_comment_target", { file: FILE_KEY, comment_id: "101" });
     expect(byComment.isError).toBe(true);
-    expect(byComment.text).toMatchInlineSnapshot(`"Error: Figma API 429 (rate limited) on GET /v1/files/FixtureKey123 — plan tier: starter, rate-limit type: low (View/Collab seat). Figma says retry in about 10 days (around 2026-12-10 12:00 UTC). On Starter plans, View/Collab seats get only 20 GET file / GET images requests a month; a Full or Dev seat, or a paid plan, raises the limit."`);
+    expect(byComment.text).toMatchInlineSnapshot(`"Error: Figma API 429 (rate limited) on GET /v1/files/FixtureKey123 — plan tier: starter, rate-limit type: low (View/Collab seat). Figma says retry in about 10 days (around 2026-12-10 12:00 UTC). On Starter plans, Figma allows up to 20 GET file / GET images requests a month for every seat, Full and Dev included. The limit follows the plan that owns the file; only a Full or Dev seat on a paid plan raises it to a per-minute limit."`);
 
     const byNode = await h.call("render_comment_target", { file: FILE_KEY, node_id: "1:3" });
     expect(byNode.isError).toBe(true);
