@@ -145,6 +145,17 @@ describe("list_comments", () => {
     expect(out.text).toContain("file");
     expect(h.fake.requests).toHaveLength(0);
   });
+
+  it("ignores arguments it doesn't know instead of rejecting the call", async () => {
+    // tools/list advertises additionalProperties:false, but the server has
+    // always dropped unknown keys rather than failing (see toolInput in
+    // src/tools/helpers.ts). Rejecting them would break calls that work today,
+    // so if this changes, it should be on purpose.
+    h = await connect();
+    const out = await h.call("list_comments", { file: FILE_KEY, includeResolved: true, bogus: 1 });
+    expect(out.isError).toBe(false);
+    expect(out.text.split("\n")[0]).toBe("5 thread(s) (open only):");
+  });
 });
 
 describe("get_comment_thread", () => {

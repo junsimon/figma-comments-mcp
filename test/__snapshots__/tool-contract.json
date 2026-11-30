@@ -19,8 +19,8 @@
         "file",
         "comment_id"
       ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
     },
     "execution": {
       "taskSupport": "forbidden"
@@ -41,8 +41,8 @@
       "required": [
         "file"
       ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
     },
     "execution": {
       "taskSupport": "forbidden"
@@ -60,23 +60,23 @@
           "description": "Figma file URL (any figma.com/design|file/<KEY>/... form) or a bare file key."
         },
         "include_resolved": {
-          "type": "boolean",
-          "description": "Include resolved threads. Default false (open threads only)."
+          "description": "Include resolved threads. Default false (open threads only).",
+          "type": "boolean"
         },
         "as_markdown": {
-          "type": "boolean",
-          "description": "Request comment text as markdown (as_md=true). Default true."
+          "description": "Request comment text as markdown (as_md=true). Default true.",
+          "type": "boolean"
         },
         "raw": {
-          "type": "boolean",
-          "description": "Return raw enriched JSON instead of compact text blocks. Default false."
+          "description": "Return raw enriched JSON instead of compact text blocks. Default false.",
+          "type": "boolean"
         }
       },
       "required": [
         "file"
       ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
     },
     "execution": {
       "taskSupport": "forbidden"
@@ -99,28 +99,28 @@
           "description": "Comment text (markdown supported)."
         },
         "node_id": {
-          "type": "string",
-          "description": "Pin the comment to this node (FrameOffset). Provide node_id or x/y, not both."
+          "description": "Pin the comment to this node (FrameOffset). Provide node_id or x/y, not both.",
+          "type": "string"
         },
         "x": {
-          "type": "number",
-          "description": "Absolute canvas X (Vector pin). Use with y."
+          "description": "Absolute canvas X (Vector pin). Use with y.",
+          "type": "number"
         },
         "y": {
-          "type": "number",
-          "description": "Absolute canvas Y (Vector pin). Use with x."
+          "description": "Absolute canvas Y (Vector pin). Use with x.",
+          "type": "number"
         },
         "dry_run": {
-          "type": "boolean",
-          "description": "Preview only without posting. Default true; pass false to actually post."
+          "description": "Preview only without posting. Default true; pass false to actually post.",
+          "type": "boolean"
         }
       },
       "required": [
         "file",
         "message"
       ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
     },
     "execution": {
       "taskSupport": "forbidden"
@@ -142,20 +142,20 @@
           "description": "Comment id to react to."
         },
         "emoji": {
-          "type": "string",
-          "description": "Emoji shortcode, e.g. ':white_check_mark:'. Default ':white_check_mark:'."
+          "description": "Emoji shortcode, e.g. ':white_check_mark:'. Default ':white_check_mark:'.",
+          "type": "string"
         },
         "dry_run": {
-          "type": "boolean",
-          "description": "Preview only without posting. Default true; pass false to actually react."
+          "description": "Preview only without posting. Default true; pass false to actually react.",
+          "type": "boolean"
         }
       },
       "required": [
         "file",
         "comment_id"
       ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
     },
     "execution": {
       "taskSupport": "forbidden"
@@ -173,25 +173,25 @@
           "description": "Figma file URL or bare file key."
         },
         "comment_id": {
-          "type": "string",
-          "description": "Comment id whose pinned node should be rendered. Provide this or node_id."
+          "description": "Comment id whose pinned node should be rendered. Provide this or node_id.",
+          "type": "string"
         },
         "node_id": {
-          "type": "string",
-          "description": "Explicit node id to render (e.g. '1:360'). Takes precedence over comment_id."
+          "description": "Explicit node id to render (e.g. '1:360'). Takes precedence over comment_id.",
+          "type": "string"
         },
         "scale": {
+          "description": "Render scale. Default 2.",
           "type": "number",
           "minimum": 0.01,
-          "maximum": 4,
-          "description": "Render scale. Default 2."
+          "maximum": 4
         }
       },
       "required": [
         "file"
       ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
     },
     "execution": {
       "taskSupport": "forbidden"
@@ -218,8 +218,8 @@
           "description": "Reply text (markdown supported)."
         },
         "dry_run": {
-          "type": "boolean",
-          "description": "Preview only without posting. Default true; pass false to actually post."
+          "description": "Preview only without posting. Default true; pass false to actually post.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -227,8 +227,8 @@
         "comment_id",
         "message"
       ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
     },
     "execution": {
       "taskSupport": "forbidden"
