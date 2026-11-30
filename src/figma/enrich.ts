@@ -10,6 +10,11 @@ export interface TargetNode {
   path: string;
   /** True when the node was guessed via bounding-box hit-test (bare coords). */
   inferred: boolean;
+  /**
+   * Set only when the file tree couldn't be fetched (rate limit): the node id
+   * comes from the pin, but its name, type and path are unknown.
+   */
+  layerUnavailable?: true;
 }
 
 /**
@@ -76,5 +81,6 @@ export function pinnedNodeOnly(comment: Comment): TargetNode | null {
     type: "UNKNOWN",
     path: "",
     inferred: false,
+    layerUnavailable: true,
   };
 }

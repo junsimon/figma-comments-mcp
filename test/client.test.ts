@@ -144,6 +144,20 @@ describe("rate limiting (429)", () => {
     await expect(result).resolves.toEqual([]);
   });
 
+  it("gives up once the waits in one call would add up to more than 30 seconds", async () => {
+    // Each Retry-After is under the cap, but sleeping through all of them would
+    // outlast a typical MCP client timeout.
+    const { fetchImpl, calls } = scripted(rateLimited("20"), rateLimited("20"), ok({ comments: [] }));
+    const result = new FigmaClient("t", fetchImpl).listComments(KEY);
+    const assertion = expect(result).rejects.toMatchObject({
+      name: "FigmaRateLimitError",
+      message: expect.stringContaining("Gave up after 1 retries."),
+    });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await assertion;
+    expect(calls).toHaveLength(2);
+  });
+
   it("fails fast on a longer Retry-After, saying which limit was hit and when it resets", async () => {
     // A used-up monthly cap answers with a Retry-After of days. Sleeping
     // through it would hang the tool call (this test would time out).

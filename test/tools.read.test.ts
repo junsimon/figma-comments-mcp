@@ -371,6 +371,7 @@ describe("when Figma's monthly limit for file reads is used up (Starter plan)", 
       type: "UNKNOWN",
       path: "",
       inferred: false,
+      layerUnavailable: true,
     });
     expect(threads[1].target).toBeNull(); // coordinate pin: can't hit-test without the tree
   });
