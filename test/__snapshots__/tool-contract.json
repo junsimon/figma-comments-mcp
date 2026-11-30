@@ -1,0 +1,237 @@
+[
+  {
+    "name": "get_comment_thread",
+    "title": "Get a Figma comment thread",
+    "description": "Return one full comment thread (root + all replies + reactions + resolved state + target node) for a given comment id. Accepts a reply id and resolves to its root thread.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "Figma file URL or bare file key."
+        },
+        "comment_id": {
+          "type": "string",
+          "description": "Comment id. May be a root or a reply — the full root thread is returned."
+        }
+      },
+      "required": [
+        "file",
+        "comment_id"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "get_comments_summary",
+    "title": "Summarize Figma comments",
+    "description": "Opening overview of a file's comments: total / open / resolved counts, open threads grouped by target page/frame, and a one-line digest per open thread. Use this first to answer 'what does the client want changed?'.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "Figma file URL or bare file key."
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "list_comments",
+    "title": "List Figma comments",
+    "description": "List comment threads on a Figma file, grouped by thread and enriched with the design node each thread is pinned to (layer name + breadcrumb path + node id). Defaults to open threads only. Coordinate-only pins are resolved heuristically and flagged [inferred].",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "Figma file URL (any figma.com/design|file/<KEY>/... form) or a bare file key."
+        },
+        "include_resolved": {
+          "type": "boolean",
+          "description": "Include resolved threads. Default false (open threads only)."
+        },
+        "as_markdown": {
+          "type": "boolean",
+          "description": "Request comment text as markdown (as_md=true). Default true."
+        },
+        "raw": {
+          "type": "boolean",
+          "description": "Return raw enriched JSON instead of compact text blocks. Default false."
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "post_comment",
+    "title": "Post a new Figma comment",
+    "description": "Place a new pinned comment on a file, attached to a node (node_id) or at absolute coordinates (x/y). Writes to a shared file — defaults to dry_run preview; pass dry_run:false to actually post.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "Figma file URL or bare file key."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Comment text (markdown supported)."
+        },
+        "node_id": {
+          "type": "string",
+          "description": "Pin the comment to this node (FrameOffset). Provide node_id or x/y, not both."
+        },
+        "x": {
+          "type": "number",
+          "description": "Absolute canvas X (Vector pin). Use with y."
+        },
+        "y": {
+          "type": "number",
+          "description": "Absolute canvas Y (Vector pin). Use with x."
+        },
+        "dry_run": {
+          "type": "boolean",
+          "description": "Preview only without posting. Default true; pass false to actually post."
+        }
+      },
+      "required": [
+        "file",
+        "message"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "react_to_comment",
+    "title": "React to a Figma comment",
+    "description": "Add an emoji reaction to a comment — a lightweight 'addressed/done' marker. Writes to a shared file — defaults to dry_run preview; pass dry_run:false to actually react.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "Figma file URL or bare file key."
+        },
+        "comment_id": {
+          "type": "string",
+          "description": "Comment id to react to."
+        },
+        "emoji": {
+          "type": "string",
+          "description": "Emoji shortcode, e.g. ':white_check_mark:'. Default ':white_check_mark:'."
+        },
+        "dry_run": {
+          "type": "boolean",
+          "description": "Preview only without posting. Default true; pass false to actually react."
+        }
+      },
+      "required": [
+        "file",
+        "comment_id"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "render_comment_target",
+    "title": "Render a Figma comment's target node",
+    "description": "Resolve the design node a comment is pinned to (or an explicit node_id), render it via the Figma images API, and return the temporary image URL plus the rendered image so it can be viewed. Useful for visually grounding an ambiguous comment.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "Figma file URL or bare file key."
+        },
+        "comment_id": {
+          "type": "string",
+          "description": "Comment id whose pinned node should be rendered. Provide this or node_id."
+        },
+        "node_id": {
+          "type": "string",
+          "description": "Explicit node id to render (e.g. '1:360'). Takes precedence over comment_id."
+        },
+        "scale": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 4,
+          "description": "Render scale. Default 2."
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "reply_to_comment",
+    "title": "Reply to a Figma comment",
+    "description": "Post a reply to a comment thread. Writes to a shared file — defaults to dry_run preview; pass dry_run:false to actually post. (The REST API has no resolve endpoint; a reply or reaction is the machine-writable 'addressed' signal.)",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "Figma file URL or bare file key."
+        },
+        "comment_id": {
+          "type": "string",
+          "description": "Comment id to reply to. A reply id is resolved to its root automatically."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Reply text (markdown supported)."
+        },
+        "dry_run": {
+          "type": "boolean",
+          "description": "Preview only without posting. Default true; pass false to actually post."
+        }
+      },
+      "required": [
+        "file",
+        "comment_id",
+        "message"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  }
+]

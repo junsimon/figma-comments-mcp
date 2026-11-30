@@ -81,7 +81,7 @@ export function registerRenderCommentTarget(server: McpServer, service: Comments
 
       // Best-effort fetch of the bytes so the image can be viewed inline.
       try {
-        const res = await fetch(url);
+        const res = await service.fetchImpl(url);
         if (res.ok) {
           const buf = Buffer.from(await res.arrayBuffer());
           content.push({

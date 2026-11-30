@@ -32,7 +32,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:secrets": "vitest run no-secrets",
-    "typecheck": "tsc --noEmit",
+    "test:update": "vitest run --update",
+    "test:smoke": "npm run build && node scripts/smoke.mjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "audit": "npm audit --omit=dev --audit-level=high",
     "prepare": "git config core.hooksPath .githooks || true"
   },
