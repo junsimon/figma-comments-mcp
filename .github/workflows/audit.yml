@@ -1,0 +1,28 @@
+name: Dependency audit
+
+# Kept out of the CI workflow on purpose: new advisories appear without any
+# code change, and they used to fail every unrelated PR before the tests could
+# even run. This workflow runs when dependencies change, and weekly so a new
+# advisory against what's already on main still gets noticed (GitHub emails the
+# repo owner when a scheduled run fails).
+
+on:
+  pull_request:
+    paths: ["package.json", "package-lock.json"]
+  push:
+    branches: [main]
+    paths: ["package.json", "package-lock.json"]
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+      # Gate on shipped deps only; dev-tool advisories don't reach users.
+      - run: npm audit --omit=dev --audit-level=high

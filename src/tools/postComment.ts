@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CommentsService } from "../service.js";
 import { parseFigmaRef, normalizeNodeId } from "../figma/url.js";
 import type { PostCommentBody } from "../figma/client.js";
-import { safe, text, json, errorResult } from "./helpers.js";
+import { safe, text, json, errorResult, toolInput } from "./helpers.js";
 
 const inputSchema = {
   file: z.string().describe("Figma file URL or bare file key."),
@@ -29,7 +29,7 @@ export function registerPostComment(server: McpServer, service: CommentsService)
         "Place a new pinned comment on a file, attached to a node (node_id) or at absolute " +
         "coordinates (x/y). Writes to a shared file — defaults to dry_run preview; pass " +
         "dry_run:false to actually post.",
-      inputSchema,
+      inputSchema: toolInput(inputSchema),
     },
     safe(async ({ file, message, node_id, x, y, dry_run }) => {
       const { fileKey } = parseFigmaRef(file);
