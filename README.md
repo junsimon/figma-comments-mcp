@@ -5,15 +5,15 @@
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
 [![Model Context Protocol](https://img.shields.io/badge/MCP-stdio-blue.svg)](https://modelcontextprotocol.io)
 
-A local [MCP](https://modelcontextprotocol.io) server that lets Claude (or any MCP client) **read, understand, and act on comments in Figma _and_ FigJam** — the layer the official Figma Dev Mode MCP doesn't expose.
+A local [MCP](https://modelcontextprotocol.io) server that lets Claude (or any MCP client) **read, understand, and act on comments in Figma _and_ FigJam** — with each comment tied to the exact layer it's pinned to, plus tools to reply, react, and post.
 
 Works on both **Figma design files** (`figma.com/design/…`) and **FigJam boards** (`figma.com/board/…`), so it fits the whole arc of a project: design reviews, design QA, and the messy collaborative middle — workshops, brainstorms, retros, and jams where the thinking lives in pinned comments on stickies and frames.
 
-**Why this exists:** clients, reviewers, and workshop participants leave most of their feedback as comments pinned onto the canvas. AI assistants can read the design itself — layers, screenshots, code — but not those pinned comments, so the feedback never actually makes it into the work. This server closes that gap: Claude reads the comments **and knows exactly which layer or sticky each one points to**, so _"make this blue"_ becomes _"make `Checkout / CTA Button` blue."_
+**Why this exists:** clients, reviewers, and workshop participants leave most of their feedback as comments pinned onto the canvas. AI assistants can read the design itself — layers, screenshots, code — but a pinned comment on its own doesn't say which layer it means, so the feedback rarely makes it into the work. This server closes that gap: Claude reads the comments **and knows exactly which layer or sticky each one points to**, so _"make this blue"_ becomes _"make `Checkout / CTA Button` blue."_
 
-The official Figma MCP gives an AI assistant the design tree, screenshots, variables, and code, but **not comments**. Clients, reviewers, and workshop participants leave most of their feedback as comments pinned onto the canvas. This server wraps the Figma REST comments API and, crucially, **resolves which node each comment is pinned to** — a layer in a design file, or a sticky/shape/section in a FigJam board (name + breadcrumb path + node id) — so feedback like _"make this blue"_ becomes actionable: _"comment on `Checkout / CTA Button` (node 1:360): make this blue."_
+The official Figma MCP gives an AI assistant the design tree, screenshots, variables, and code. It can now read comments too, but it **can't reply to, react to, or post them**. Clients, reviewers, and workshop participants leave most of their feedback as comments pinned onto the canvas. This server wraps the Figma REST comments API and, crucially, **resolves which node each comment is pinned to** — a layer in a design file, or a sticky/shape/section in a FigJam board (name + breadcrumb path + node id) — so feedback like _"make this blue"_ becomes actionable: _"comment on `Checkout / CTA Button` (node 1:360): make this blue."_
 
-It composes alongside the official Figma MCP — that one reads design structure and writes design changes; this one adds the missing comment layer.
+It composes alongside the official Figma MCP — that one reads design structure, writes design changes, and shows images attached to comments; this one handles the comment workflow: triage, layer-level context, and replies.
 
 ```
 ┌─────────┐   reads comments     ┌──────────────────────┐
@@ -58,6 +58,8 @@ It composes alongside the official Figma MCP — that one reads design structure
 
 > **Resolution limitation:** the Figma REST API has **no endpoint to resolve a comment** — `resolved_at` can only be set in the Figma UI. Use a reply or a `:white_check_mark:` reaction as the machine-writable "addressed" signal.
 
+> **Image attachments:** the Figma REST API doesn't expose images attached to comments, so this server can't see screenshots that reviewers paste into a comment. Figma's official MCP can: its `get_comments` tool returns a temporary URL for each attachment. When a comment might include an image, use that tool for it alongside this server. The read tools' descriptions tell the assistant the same thing.
+
 ## Sample output
 
 `get_comments_summary` returns an at-a-glance overview — counts, open threads grouped by where they sit, and a one-line digest of each:
@@ -87,7 +89,7 @@ Target: Checkout / CTA Button  (node 1:360)
   ✅ x1
 ```
 
-The `(node 1:360)` is the part the official Figma MCP can't give you: it tells the assistant precisely which layer the feedback is about.
+The `Checkout / CTA Button` path is the key part: it tells the assistant precisely which layer the feedback is about, by name rather than just a node id.
 
 ## How comment → node mapping works
 

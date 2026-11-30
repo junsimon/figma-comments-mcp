@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CommentsService } from "../service.js";
 import { digestLine } from "../format.js";
-import { safe, text, toolInput } from "./helpers.js";
+import { safe, text, toolInput, ATTACHMENTS_NOTE } from "./helpers.js";
 
 const inputSchema = {
   file: z.string().describe("Figma file URL or bare file key."),
@@ -16,7 +16,8 @@ export function registerGetCommentsSummary(server: McpServer, service: CommentsS
       description:
         "Opening overview of a file's comments: total / open / resolved counts, open threads " +
         "grouped by target page/frame, and a one-line digest per open thread. Use this first to " +
-        "answer 'what does the client want changed?'.",
+        "answer 'what does the client want changed?'." +
+        ATTACHMENTS_NOTE,
       inputSchema: toolInput(inputSchema),
     },
     safe(async ({ file }) => {
