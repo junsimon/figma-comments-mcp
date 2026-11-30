@@ -1,7 +1,7 @@
 import type { Config } from "./config.js";
-import { FigmaClient } from "./figma/client.js";
-import { TreeCache } from "./figma/tree.js";
-import { resolveTarget, type TargetNode } from "./figma/enrich.js";
+import { describeReset, FigmaClient, FigmaRateLimitError } from "./figma/client.js";
+import { TreeCache, type FileTreeIndex } from "./figma/tree.js";
+import { pinnedNodeOnly, resolveTarget, type TargetNode } from "./figma/enrich.js";
 import { buildThreads, isResolved, type Thread } from "./figma/threads.js";
 import { parseFigmaRef } from "./figma/url.js";
 import type { Comment } from "./figma/types.js";
@@ -24,24 +24,28 @@ export class CommentsService {
     this.tree = new TreeCache(this.client, config.treeTtlMs, config.treeDepth);
   }
 
-  /** Fetch comments, group into threads, and enrich each root with its target node. */
+  /**
+   * Fetch comments, group into threads, and enrich each root with its target node.
+   * `notice` is set when layer names couldn't be resolved (see `enrich`).
+   */
   async getEnrichedThreads(
     file: string,
     opts: { includeResolved?: boolean; asMarkdown?: boolean } = {},
-  ): Promise<{ fileKey: string; threads: EnrichedThread[] }> {
+  ): Promise<{ fileKey: string; threads: EnrichedThread[]; notice?: string }> {
     const { fileKey } = parseFigmaRef(file);
     const comments = await this.client.listComments(fileKey, opts.asMarkdown ?? true);
     const threads = buildThreads(comments, { includeResolved: opts.includeResolved });
 
-    const enriched = threads.length > 0 ? await this.enrich(fileKey, threads) : [];
-    return { fileKey, threads: enriched };
+    if (threads.length === 0) return { fileKey, threads: [] };
+    const { enriched, notice } = await this.enrich(fileKey, threads);
+    return { fileKey, threads: enriched, notice };
   }
 
   /** A single thread (root + replies) for one comment id, enriched + reactions. */
   async getThread(
     file: string,
     commentId: string,
-  ): Promise<{ fileKey: string; enriched: EnrichedThread } | null> {
+  ): Promise<{ fileKey: string; enriched: EnrichedThread; notice?: string } | null> {
     const { fileKey } = parseFigmaRef(file);
     const comments = await this.client.listComments(fileKey, true);
 
@@ -60,8 +64,8 @@ export class CommentsService {
       .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 
     const thread: Thread = { root, replies };
-    const [enriched] = await this.enrich(fileKey, [thread]);
-    return { fileKey, enriched };
+    const { enriched, notice } = await this.enrich(fileKey, [thread]);
+    return { fileKey, enriched: enriched[0], notice };
   }
 
   /** Counts + grouping by target frame/page for the opening overview. */
@@ -72,6 +76,7 @@ export class CommentsService {
     resolved: number;
     openThreads: EnrichedThread[];
     byGroup: Map<string, number>;
+    notice?: string;
   }> {
     const { fileKey } = parseFigmaRef(file);
     const comments = await this.client.listComments(fileKey, true);
@@ -82,15 +87,19 @@ export class CommentsService {
     const open = total - resolved;
 
     const openOnly = allThreads.filter((t) => !isResolved(t.root));
-    const openThreads = openOnly.length > 0 ? await this.enrich(fileKey, openOnly) : [];
+    const { enriched: openThreads, notice } = openOnly.length > 0
+      ? await this.enrich(fileKey, openOnly)
+      : { enriched: [], notice: undefined };
 
+    // Grouping needs page/frame names, so it's skipped when layers are unresolved.
     const byGroup = new Map<string, number>();
     for (const et of openThreads) {
+      if (et.layersUnavailable) continue;
       const key = groupKey(et.target);
       byGroup.set(key, (byGroup.get(key) ?? 0) + 1);
     }
 
-    return { fileKey, total, open, resolved, openThreads, byGroup };
+    return { fileKey, total, open, resolved, openThreads, byGroup, notice };
   }
 
   /**
@@ -126,13 +135,49 @@ export class CommentsService {
       : comment.id;
   }
 
-  private async enrich(fileKey: string, threads: Thread[]): Promise<EnrichedThread[]> {
-    const index = await this.tree.get(fileKey);
-    return threads.map((thread) => ({
-      thread,
-      target: resolveTarget(thread.root, index),
-    }));
+  /**
+   * Attach each thread's target node from the file tree. GET file is in Figma's
+   * Tier 1 (only 20 a month for View/Collab seats on Starter plans), while the
+   * comments themselves are Tier 2. So when the tree fetch is rate-limited, the
+   * comments still come back: targets carry only the pinned node id, and
+   * `notice` says why.
+   */
+  private async enrich(
+    fileKey: string,
+    threads: Thread[],
+  ): Promise<{ enriched: EnrichedThread[]; notice?: string }> {
+    let index: FileTreeIndex;
+    try {
+      index = await this.tree.get(fileKey);
+    } catch (err) {
+      if (!(err instanceof FigmaRateLimitError)) throw err;
+      return {
+        enriched: threads.map((thread) => ({
+          thread,
+          target: pinnedNodeOnly(thread.root),
+          layersUnavailable: true,
+        })),
+        notice: layersUnavailableNotice(err),
+      };
+    }
+    return {
+      enriched: threads.map((thread) => ({
+        thread,
+        target: resolveTarget(thread.root, index),
+      })),
+    };
   }
+}
+
+/** One line for the tool output when targets couldn't be resolved. */
+function layersUnavailableNotice(err: FigmaRateLimitError): string {
+  const { planTier, retryAfterSec } = err.info;
+  const tier = planTier ? ` (plan tier: ${planTier})` : "";
+  const reset = retryAfterSec !== undefined ? ` It resets in ${describeReset(retryAfterSec)}.` : "";
+  return (
+    `Note: layer names not resolved. Figma's rate limit for reading the file tree was hit${tier}.` +
+    `${reset} Comments are complete; targets show only the pinned node id.`
+  );
 }
 
 function groupKey(target: TargetNode | null): string {

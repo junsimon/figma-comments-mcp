@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CommentsService } from "../service.js";
 import { formatThreadList } from "../format.js";
-import { safe, text, json } from "./helpers.js";
+import { safe, text, json, type ToolResult } from "./helpers.js";
 
 const inputSchema = {
   file: z
@@ -33,24 +33,28 @@ export function registerListComments(server: McpServer, service: CommentsService
         "open threads only. Coordinate-only pins are resolved heuristically and flagged [inferred].",
       inputSchema,
     },
-    safe(async ({ file, include_resolved, as_markdown, raw }) => {
-      const { threads } = await service.getEnrichedThreads(file, {
+    safe(async ({ file, include_resolved, as_markdown, raw }): Promise<ToolResult> => {
+      const { threads, notice } = await service.getEnrichedThreads(file, {
         includeResolved: include_resolved ?? false,
         asMarkdown: as_markdown ?? true,
       });
 
       if (raw) {
-        return json(
+        const result = json(
           threads.map((et) => ({
             root: et.thread.root,
             replies: et.thread.replies,
             target: et.target,
           })),
         );
+        // Keep the JSON block parseable: the notice goes in its own content item.
+        if (notice) result.content.unshift({ type: "text", text: notice });
+        return result;
       }
 
       const header = `${threads.length} thread(s)${include_resolved ? "" : " (open only)"}:\n`;
-      return text(header + "\n" + formatThreadList(threads));
+      const prefix = notice ? `${notice}\n\n` : "";
+      return text(prefix + header + "\n" + formatThreadList(threads));
     }),
   );
 }

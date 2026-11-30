@@ -61,3 +61,20 @@ export function resolveTarget(
 
   return null;
 }
+
+/**
+ * Target from the pin alone, for when the file tree can't be fetched (e.g. the
+ * monthly rate limit is used up). Only node-attached pins carry a node id; the
+ * layer name and path stay unknown. Coordinate-only pins return null.
+ */
+export function pinnedNodeOnly(comment: Comment): TargetNode | null {
+  const meta = comment.client_meta ?? null;
+  if (!hasNodeId(meta)) return null;
+  return {
+    nodeId: meta.node_id,
+    name: "(layer name unavailable)",
+    type: "UNKNOWN",
+    path: "",
+    inferred: false,
+  };
+}

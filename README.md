@@ -203,6 +203,16 @@ During development you can skip the build with `npm run cli -- "<url>"` (via `ts
 
 All can be set in the environment or in `.env`.
 
+### Figma rate limits on Starter plans
+
+Since November 17, 2025, Figma counts GET file and GET images as [Tier 1](https://developers.figma.com/docs/rest-api/rate-limits/). With a **View or Collab seat on a Starter plan**, that's **up to 20 requests a month**. Comments are Tier 2 (up to 5 a minute for those seats), so they stay readable after the monthly budget runs out:
+
+- `list_comments`, `get_comments_summary` and `get_comment_thread` still return every comment, with a one-line note that layer names weren't resolved. Each target shows only its pinned node id.
+- `render_comment_target` fails with an error that names the plan tier, the seat's rate-limit type and when the limit resets.
+- The server never waits out a `Retry-After` longer than 30 seconds. It returns an error instead of hanging.
+
+Every file-tree fetch counts against that budget. On Starter, raise `FIGMA_TREE_TTL_MS` (for example to `3600000`, one hour) so the tree is reused for longer.
+
 ## Development
 
 ```bash

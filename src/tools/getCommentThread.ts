@@ -27,11 +27,12 @@ export function registerGetCommentThread(server: McpServer, service: CommentsSer
       if (!result) {
         return text(`No comment with id "${comment_id}" was found on this file.`);
       }
-      const { enriched } = result;
+      const { enriched, notice } = result;
       const status = isResolved(enriched.thread.root)
         ? `resolved at ${enriched.thread.root.resolved_at}`
         : "open";
-      return text(`Thread (${status}):\n\n${formatThread(enriched)}`);
+      const prefix = notice ? `${notice}\n\n` : "";
+      return text(`${prefix}Thread (${status}):\n\n${formatThread(enriched)}`);
     }),
   );
 }
