@@ -31,7 +31,7 @@ const rateLimited = (retryAfter?: string, extra: Record<string, string> = {}) =>
     headers: { ...extra, ...(retryAfter === undefined ? {} : { "retry-after": retryAfter }) },
   });
 
-/** What Figma sends a Starter-plan View/Collab seat once Tier 1's monthly cap is used up. */
+/** What Figma sends a View/Collab seat on a Starter-plan file once Tier 1's monthly cap is used up. */
 const STARTER_CAP = { "x-figma-plan-tier": "starter", "x-figma-rate-limit-type": "low" };
 const TEN_DAYS = String(10 * 24 * 60 * 60);
 
@@ -164,7 +164,34 @@ describe("rate limiting (429)", () => {
       },
       resetAt: new Date("2026-12-10T12:00:00Z"),
     });
-    expect(err.message).toMatchInlineSnapshot(`"Figma API 429 (rate limited) on GET /v1/files/FixtureKey123 — plan tier: starter, rate-limit type: low (View/Collab seat). Figma says retry in about 10 days (around 2026-12-10 12:00 UTC). On Starter plans, View/Collab seats get only 20 GET file / GET images requests a month; a Full or Dev seat, or a paid plan, raises the limit."`);
+    expect(err.message).toMatchInlineSnapshot(`"Figma API 429 (rate limited) on GET /v1/files/FixtureKey123 — plan tier: starter, rate-limit type: low (View/Collab seat). Figma says retry in about 10 days (around 2026-12-10 12:00 UTC). On Starter plans, Figma allows up to 20 GET file / GET images requests a month for every seat, Full and Dev included. The limit follows the plan that owns the file; only a Full or Dev seat on a paid plan raises it to a per-minute limit."`);
+  });
+
+  it("mentions the monthly cap for every seat on Starter, Full seats included", async () => {
+    const { fetchImpl } = scripted(
+      rateLimited(TEN_DAYS, { "x-figma-plan-tier": "starter", "x-figma-rate-limit-type": "high" }),
+    );
+    const err = await new FigmaClient("t", fetchImpl).getFile(KEY, 4).catch((e) => e);
+    expect(err.message).toContain("rate-limit type: high (Full/Dev seat)");
+    expect(err.message).toContain("up to 20 GET file / GET images requests a month for every seat");
+    expect(err.message).not.toContain("View and Collab seats get");
+  });
+
+  it("mentions the monthly cap for View/Collab seats on paid plans", async () => {
+    const { fetchImpl } = scripted(
+      rateLimited(TEN_DAYS, { "x-figma-plan-tier": "pro", "x-figma-rate-limit-type": "low" }),
+    );
+    const err = await new FigmaClient("t", fetchImpl).getImages(KEY, ["1:3"]).catch((e) => e);
+    expect(err.message).toContain("View and Collab seats get up to 20 GET file / GET images requests a month");
+  });
+
+  it("doesn't mention a monthly cap for Full/Dev seats on paid plans", async () => {
+    const { fetchImpl } = scripted(
+      rateLimited(TEN_DAYS, { "x-figma-plan-tier": "pro", "x-figma-rate-limit-type": "high" }),
+    );
+    const err = await new FigmaClient("t", fetchImpl).getFile(KEY, 4).catch((e) => e);
+    expect(err).toBeInstanceOf(FigmaRateLimitError);
+    expect(err.message).not.toContain("a month");
   });
 
   it("only mentions the monthly cap for GET file and GET images", async () => {

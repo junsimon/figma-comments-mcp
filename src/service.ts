@@ -138,8 +138,9 @@ export class CommentsService {
 
   /**
    * Attach each thread's target node from the file tree. GET file is in Figma's
-   * Tier 1 (only 20 a month for View/Collab seats on Starter plans), while the
-   * comments themselves are Tier 2. So when the tree fetch is rate-limited, the
+   * Tier 1 (up to 20 a month on Starter plans for every seat, and for View/Collab
+   * seats on every plan), while the comments themselves are Tier 2 (per-minute
+   * limits only). So when the tree fetch is rate-limited, the
    * comments still come back: targets carry only the pinned node id, and
    * `notice` says why.
    */

@@ -205,9 +205,18 @@ During development you can skip the build with `npm run cli -- "<url>"` (via `ts
 
 All can be set in the environment or in `.env`.
 
-### Figma rate limits on Starter plans
+### Figma rate limits
 
-Since November 17, 2025, Figma counts GET file and GET images as [Tier 1](https://developers.figma.com/docs/rest-api/rate-limits/). With a **View or Collab seat on a Starter plan**, that's **up to 20 requests a month**. Comments are Tier 2 (up to 5 a minute for those seats), so they stay readable after the monthly budget runs out:
+Since November 17, 2025, Figma's [REST API limits](https://developers.figma.com/docs/rest-api/rate-limits/) depend on the endpoint's tier, your seat, and **the plan that owns the file**. A Full seat in another team doesn't help with a Starter-plan file. This server uses two tiers:
+
+| Endpoints | Starter plan, any seat | Paid plan, View or Collab seat | Paid plan, Full or Dev seat |
+|---|---|---|---|
+| **Tier 1:** GET file, GET images (layer names, `render_comment_target`) | **up to 20 a month** | **up to 20 a month** | 10 / 15 / 20 a minute |
+| **Tier 2:** comments and reactions, read and write | up to 5 a minute | up to 5 a minute | 25 / 50 / 100 a minute |
+
+Paid-plan Full/Dev numbers are for Professional / Organization / Enterprise. Figma notes that the "up to" limits can be lower when demand is high.
+
+So on a Starter plan, even with a Full seat, and with a View or Collab seat on any plan, the monthly Tier 1 budget runs out long before comments do. When it does:
 
 - `list_comments`, `get_comments_summary` and `get_comment_thread` still return every comment, with a one-line note that layer names weren't resolved. Each target shows only its pinned node id.
 - `render_comment_target` fails with an error that names the plan tier, the seat's rate-limit type and when the limit resets.

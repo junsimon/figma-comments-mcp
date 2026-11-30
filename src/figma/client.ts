@@ -11,9 +11,10 @@ const MAX_RETRIES = 3;
 
 /**
  * Longest Retry-After (seconds) worth sleeping through. Figma's monthly caps
- * (e.g. 20 GET file / GET images a month for View/Collab seats on Starter
- * plans) answer with a Retry-After of days, so anything longer than this fails
- * fast with a FigmaRateLimitError instead of hanging the tool call.
+ * (up to 20 GET file / GET images a month on Starter plans for every seat, and
+ * for View/Collab seats on every plan) answer with a Retry-After of days, so
+ * anything longer than this fails fast with a FigmaRateLimitError instead of
+ * hanging the tool call.
  */
 export const MAX_RETRY_AFTER_SEC = 30;
 
@@ -94,12 +95,20 @@ function rateLimitMessage(info: RateLimitInfo, now: number, retries?: number): s
     msg += " Try again shortly.";
   }
 
-  // GET file and GET images are Tier 1, the one with a monthly cap on Starter.
+  // GET file and GET images are Tier 1. Figma caps Tier 1 at up to 20 requests
+  // a month on Starter plans for every seat (Full and Dev included), and for
+  // View/Collab seats on every plan. The plan is the one that owns the file.
+  // https://developers.figma.com/docs/rest-api/rate-limits/
   const tier1 = /^GET \/v1\/(files|images)\/[^/]+$/.test(info.endpoint);
-  if (tier1 && info.planTier === "starter" && info.rateLimitType === "low") {
+  if (tier1 && info.planTier === "starter") {
     msg +=
-      " On Starter plans, View/Collab seats get only 20 GET file / GET images requests a month;" +
-      " a Full or Dev seat, or a paid plan, raises the limit.";
+      " On Starter plans, Figma allows up to 20 GET file / GET images requests a month for" +
+      " every seat, Full and Dev included. The limit follows the plan that owns the file;" +
+      " only a Full or Dev seat on a paid plan raises it to a per-minute limit.";
+  } else if (tier1 && info.rateLimitType === "low") {
+    msg +=
+      " View and Collab seats get up to 20 GET file / GET images requests a month on every" +
+      " plan; a Full or Dev seat on a paid plan raises it to a per-minute limit.";
   }
   return msg;
 }
