@@ -71,7 +71,9 @@ export function registerRenderCommentTarget(server: McpServer, service: Comments
               type: "text",
               text:
                 `Target: ${targetLabel}\n` +
-                `The node rendered to null (it may be invisible or have 0 opacity), so no image is available.`,
+                `Figma returned no image for this node. Either no node with this id exists in ` +
+                `the file, or it has nothing visible to draw (hidden, 0 opacity, or no fills ` +
+                `or strokes).`,
             },
           ],
         };
