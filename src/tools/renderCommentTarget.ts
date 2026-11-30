@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CommentsService } from "../service.js";
-import { safe, errorResult, type ToolResult } from "./helpers.js";
+import { safe, errorResult, type ToolResult, toolInput } from "./helpers.js";
 
 const inputSchema = {
   file: z.string().describe("Figma file URL or bare file key."),
@@ -30,7 +30,7 @@ export function registerRenderCommentTarget(server: McpServer, service: Comments
         "Resolve the design node a comment is pinned to (or an explicit node_id), render it via " +
         "the Figma images API, and return the temporary image URL plus the rendered image so it " +
         "can be viewed. Useful for visually grounding an ambiguous comment.",
-      inputSchema,
+      inputSchema: toolInput(inputSchema),
     },
     safe(async ({ file, comment_id, node_id, scale }): Promise<ToolResult> => {
       if (!comment_id && !node_id) {

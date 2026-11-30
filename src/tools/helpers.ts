@@ -1,4 +1,23 @@
+import { z } from "zod";
 import { FigmaApiError } from "../figma/client.js";
+
+/**
+ * A tool's input schema as registered with the MCP server.
+ *
+ * Clients are told not to send extra arguments (`additionalProperties: false`
+ * in tools/list), but the server stays lenient: an unknown argument is dropped
+ * before the handler runs, not rejected. That is how every tool has behaved
+ * since the first release, and test/tools.read.test.ts pins it.
+ *
+ * zod 4 needs the explicit `meta` to keep that keyword: the SDK emits input
+ * schemas with `io: "input"`, and in that mode a plain `z.object()` (which
+ * strips unknown keys) gets no `additionalProperties` at all. `z.strictObject()`
+ * would bring the keyword back but also start rejecting calls with unknown
+ * arguments; the `meta` only changes what tools/list advertises.
+ */
+export function toolInput<T extends z.ZodRawShape>(shape: T) {
+  return z.object(shape).meta({ additionalProperties: false });
+}
 
 export interface ToolResult {
   content: Array<
