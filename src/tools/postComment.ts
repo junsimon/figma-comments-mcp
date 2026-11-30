@@ -34,6 +34,12 @@ export function registerPostComment(server: McpServer, service: CommentsService)
     safe(async ({ file, message, node_id, x, y, dry_run }) => {
       const { fileKey } = parseFigmaRef(file);
 
+      if (node_id && (x !== undefined || y !== undefined)) {
+        return errorResult(
+          new Error("Provide either node_id or x/y to position the comment, not both."),
+        );
+      }
+
       let client_meta: unknown;
       if (node_id) {
         client_meta = { node_id: normalizeNodeId(node_id), node_offset: { x: 0, y: 0 } };

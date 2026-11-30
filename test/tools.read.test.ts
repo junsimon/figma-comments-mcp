@@ -261,7 +261,8 @@ describe("render_comment_target", () => {
     });
     expect(out.isError).toBe(false);
     expect(out.content).toHaveLength(1);
-    expect(out.text).toContain("rendered to null");
+    expect(out.text).toContain("Figma returned no image for this node");
+    expect(out.text).toContain("no node with this id exists");
   });
 
   it("errors when the comment has no pin to render", async () => {

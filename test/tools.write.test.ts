@@ -184,4 +184,21 @@ describe("post_comment", () => {
     });
     expect(h.fake.writes()).toEqual([]);
   });
+
+  it("refuses a node pin and coordinates together instead of dropping the coordinates", async () => {
+    h = await connect(WRITES_ON);
+    const out = await h.call("post_comment", {
+      file: FILE_KEY,
+      message: "Both?",
+      node_id: "1:3",
+      x: 10,
+      y: 20,
+      dry_run: false,
+    });
+    expect(out).toMatchObject({
+      isError: true,
+      text: "Error: Provide either node_id or x/y to position the comment, not both.",
+    });
+    expect(h.fake.writes()).toEqual([]);
+  });
 });
