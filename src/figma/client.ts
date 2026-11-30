@@ -9,6 +9,14 @@ import type {
 const BASE_URL = "https://api.figma.com";
 const MAX_RETRIES = 3;
 
+/**
+ * Longest Retry-After (seconds) worth sleeping through. Figma's monthly caps
+ * (e.g. 20 GET file / GET images a month for View/Collab seats on Starter
+ * plans) answer with a Retry-After of days, so anything longer than this fails
+ * fast with a FigmaRateLimitError instead of hanging the tool call.
+ */
+export const MAX_RETRY_AFTER_SEC = 30;
+
 export class FigmaApiError extends Error {
   constructor(
     message: string,
@@ -17,6 +25,92 @@ export class FigmaApiError extends Error {
     super(message);
     this.name = "FigmaApiError";
   }
+}
+
+/** What a 429 response told us, read from Figma's rate-limit headers. */
+export interface RateLimitInfo {
+  /** Method and path without the query string, e.g. "GET /v1/files/abc". */
+  endpoint: string;
+  /** Retry-After, in seconds. */
+  retryAfterSec?: number;
+  /** X-Figma-Plan-Tier: enterprise | org | pro | starter | student. */
+  planTier?: string;
+  /** X-Figma-Rate-Limit-Type: "low" (View/Collab seat) or "high" (Full/Dev seat). */
+  rateLimitType?: string;
+}
+
+/** A 429 we won't (or can no longer) wait out. */
+export class FigmaRateLimitError extends FigmaApiError {
+  /** When Figma says the limit resets, if it sent a Retry-After. */
+  readonly resetAt?: Date;
+
+  constructor(
+    readonly info: RateLimitInfo,
+    opts: { now?: number; retries?: number } = {},
+  ) {
+    const now = opts.now ?? Date.now();
+    super(rateLimitMessage(info, now, opts.retries), 429);
+    this.name = "FigmaRateLimitError";
+    if (info.retryAfterSec !== undefined) {
+      this.resetAt = new Date(now + info.retryAfterSec * 1000);
+    }
+  }
+}
+
+/** "about 29 days (around 2026-12-29 14:05 UTC)" */
+export function describeReset(retryAfterSec: number, now: number = Date.now()): string {
+  const at = new Date(now + retryAfterSec * 1000).toISOString().slice(0, 16).replace("T", " ");
+  return `${humanDuration(retryAfterSec)} (around ${at} UTC)`;
+}
+
+function humanDuration(sec: number): string {
+  if (sec < 90) return `${Math.max(1, Math.round(sec))} s`;
+  const min = sec / 60;
+  if (min < 90) return `about ${Math.round(min)} min`;
+  const hours = min / 60;
+  if (hours < 36) return `about ${Math.round(hours)} h`;
+  return `about ${Math.round(hours / 24)} days`;
+}
+
+function rateLimitMessage(info: RateLimitInfo, now: number, retries?: number): string {
+  const context: string[] = [];
+  if (info.planTier) context.push(`plan tier: ${info.planTier}`);
+  if (info.rateLimitType) {
+    const seat =
+      info.rateLimitType === "low" ? " (View/Collab seat)"
+      : info.rateLimitType === "high" ? " (Full/Dev seat)"
+      : "";
+    context.push(`rate-limit type: ${info.rateLimitType}${seat}`);
+  }
+
+  let msg = `Figma API 429 (rate limited) on ${info.endpoint}`;
+  if (context.length > 0) msg += ` — ${context.join(", ")}`;
+  msg += ".";
+
+  if (retries !== undefined) msg += ` Gave up after ${retries} retries.`;
+  if (info.retryAfterSec !== undefined) {
+    msg += ` Figma says retry in ${describeReset(info.retryAfterSec, now)}.`;
+  } else {
+    msg += " Try again shortly.";
+  }
+
+  // GET file and GET images are Tier 1, the one with a monthly cap on Starter.
+  const tier1 = /^GET \/v1\/(files|images)\/[^/]+$/.test(info.endpoint);
+  if (tier1 && info.planTier === "starter" && info.rateLimitType === "low") {
+    msg +=
+      " On Starter plans, View/Collab seats get only 20 GET file / GET images requests a month;" +
+      " a Full or Dev seat, or a paid plan, raises the limit.";
+  }
+  return msg;
+}
+
+/** Retry-After is seconds per Figma's docs; accept an HTTP date too, per RFC 9110. */
+function parseRetryAfter(value: string | null, now: number): number | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  if (/^\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+  const date = Date.parse(trimmed);
+  return Number.isFinite(date) ? Math.max(0, (date - now) / 1000) : undefined;
 }
 
 interface ReactionsResponse {
@@ -108,7 +202,7 @@ export class FigmaClient {
     );
   }
 
-  // --- Core request with error mapping + 429 backoff ---
+  // --- Core request with error mapping + bounded 429 backoff ---
 
   private async request<T>(
     path: string,
@@ -128,10 +222,23 @@ export class FigmaClient {
     while (true) {
       const res = await this.fetchImpl(url, init);
 
-      if (res.status === 429 && attempt < MAX_RETRIES) {
-        const retryAfter = Number(res.headers.get("retry-after"));
-        const delay = Number.isFinite(retryAfter) && retryAfter > 0
-          ? retryAfter * 1000
+      if (res.status === 429) {
+        const now = Date.now();
+        const info: RateLimitInfo = {
+          endpoint: `${init.method} ${path.split("?")[0]}`,
+          retryAfterSec: parseRetryAfter(res.headers.get("retry-after"), now),
+          planTier: res.headers.get("x-figma-plan-tier")?.trim() || undefined,
+          rateLimitType: res.headers.get("x-figma-rate-limit-type")?.trim() || undefined,
+        };
+        // A monthly cap answers with a Retry-After of days: fail fast, don't hang.
+        if (info.retryAfterSec !== undefined && info.retryAfterSec > MAX_RETRY_AFTER_SEC) {
+          throw new FigmaRateLimitError(info, { now });
+        }
+        if (attempt >= MAX_RETRIES) {
+          throw new FigmaRateLimitError(info, { now, retries: attempt });
+        }
+        const delay = info.retryAfterSec && info.retryAfterSec > 0
+          ? info.retryAfterSec * 1000
           : 2 ** attempt * 1000;
         attempt += 1;
         await sleep(delay);
@@ -170,8 +277,6 @@ export class FigmaClient {
           "Check the file key and that the file is shared with the token owner." +
           detail
         );
-      case 429:
-        return "Figma API 429 (rate limited): retries exhausted. Try again shortly." + detail;
       default:
         return `Figma API ${res.status} (${res.statusText})${detail}`;
     }

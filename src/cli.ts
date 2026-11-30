@@ -52,6 +52,7 @@ async function main(): Promise<void> {
 
   if (args.summary) {
     const summary = await service.getSummary(args.file);
+    if (summary.notice) console.error(summary.notice);
     if (args.json) {
       console.log(
         JSON.stringify(
@@ -69,9 +70,10 @@ async function main(): Promise<void> {
     return;
   }
 
-  const { threads } = await service.getEnrichedThreads(args.file, {
+  const { threads, notice } = await service.getEnrichedThreads(args.file, {
     includeResolved: args.includeResolved,
   });
+  if (notice) console.error(notice);
 
   if (args.json) {
     console.log(

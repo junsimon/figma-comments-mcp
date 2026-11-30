@@ -3,7 +3,7 @@
 // a formatting change is a user-visible change: if a snapshot fails, check the
 // new output is what you want, then update with `npm run test:update`.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connect, type Harness } from "./support/mcp.js";
 import { createFakeFigma } from "./support/fakeFigma.js";
 import { FILE_KEY, FILE_URL, NULL_RENDER_NODE } from "./fixtures/figma.js";
@@ -290,5 +290,157 @@ describe("render_comment_target", () => {
     expect(out.isError).toBe(false);
     expect(out.content.map((c) => c.type)).toEqual(["text"]);
     expect(out.text).toContain("Image URL (temporary):");
+  });
+});
+
+describe("when Figma's monthly limit for file reads is used up (Starter plan)", () => {
+  // GET file and GET images are Tier 1: up to 20 a month for View/Collab seats
+  // on Starter. Comments are Tier 2, so they must still come back, without
+  // layer names, instead of every read tool failing.
+  const TIER_1 = /^\/v1\/(files\/[^/]+|images\/[^/]+)$/;
+  const monthlyCap = () =>
+    createFakeFigma((req) =>
+      TIER_1.test(req.url.pathname)
+        ? new Response(JSON.stringify({ status: 429, err: "Rate limit exceeded" }), {
+            status: 429,
+            headers: {
+              "retry-after": String(10 * 24 * 60 * 60),
+              "x-figma-plan-tier": "starter",
+              "x-figma-rate-limit-type": "low",
+            },
+          })
+        : undefined,
+    );
+
+  beforeEach(() => {
+    // Only Date is faked, so the reset time in the output is stable.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("list_comments returns every thread with its pinned node id and a one-line note", async () => {
+    h = await connect({ fake: monthlyCap() });
+    const out = await h.call("list_comments", { file: FILE_KEY });
+    expect(out.isError).toBe(false);
+    expect(out.text).toMatchInlineSnapshot(`
+      "Note: layer names not resolved. Figma's rate limit for reading the file tree was hit (plan tier: starter). It resets in about 10 days (around 2026-12-10 12:00 UTC). Comments are complete; targets show only the pinned node id.
+
+      5 thread(s) (open only):
+
+      #1  [OPEN]  @anna  2026-11-01
+      Target: node 1:3  (layer not resolved)
+      "Make the CTA bigger"
+        └ reply @jan: "Use the primary size from the DS"
+        └ reply @petr: "Agreed, 56px tall?"
+        reactions: 👍 x2  👀 x1
+
+      #2  [OPEN]  @petr  2026-11-02
+      Target: canvas point (600, 200)  (layer not resolved)
+      "Label alignment is off here"
+
+      #4  [OPEN]  @petr  2026-11-04
+      Target: node 9:99  (layer not resolved)
+      "Is this still needed?"
+
+      #5  [OPEN]  @anna  2026-11-05
+      Target: (unpinned)
+      "General: use the brand font everywhere"
+
+      #10  [OPEN]  @jan  2026-11-06
+      Target: node 2:1  (layer not resolved)
+      "Spacing:
+      - top 24
+      - bottom 32""
+    `);
+  });
+
+  it("list_comments raw:true keeps the JSON in its own content block", async () => {
+    h = await connect({ fake: monthlyCap() });
+    const out = await h.call("list_comments", { file: FILE_KEY, raw: true });
+    expect(out.isError).toBe(false);
+    expect(out.content).toHaveLength(2);
+    expect(out.content[0].text).toMatch(/^Note: layer names not resolved\./);
+    const threads = JSON.parse(out.content[1].text as string);
+    expect(threads).toHaveLength(5);
+    expect(threads[0].target).toEqual({
+      nodeId: "1:3",
+      name: "(layer name unavailable)",
+      type: "UNKNOWN",
+      path: "",
+      inferred: false,
+    });
+    expect(threads[1].target).toBeNull(); // coordinate pin: can't hit-test without the tree
+  });
+
+  it("get_comments_summary still counts threads, but can't group them by page", async () => {
+    h = await connect({ fake: monthlyCap() });
+    const out = await h.call("get_comments_summary", { file: FILE_KEY });
+    expect(out.isError).toBe(false);
+    expect(out.text).toMatchInlineSnapshot(`
+      "Note: layer names not resolved. Figma's rate limit for reading the file tree was hit (plan tier: starter). It resets in about 10 days (around 2026-12-10 12:00 UTC). Comments are complete; targets show only the pinned node id.
+
+      Comments: 6 total, 5 open, 1 resolved.
+
+      Open threads:
+        #1 node 1:3: Make the CTA bigger
+        #2 canvas point (600, 200): Label alignment is off here
+        #4 node 9:99: Is this still needed?
+        #5 (unpinned): General: use the brand font everywhere
+        #10 node 2:1: Spacing: - top 24 - bottom 32"
+    `);
+  });
+
+  it("get_comment_thread returns the thread with the note", async () => {
+    h = await connect({ fake: monthlyCap() });
+    const out = await h.call("get_comment_thread", { file: FILE_KEY, comment_id: "102" });
+    expect(out.isError).toBe(false);
+    expect(out.text).toMatchInlineSnapshot(`
+      "Note: layer names not resolved. Figma's rate limit for reading the file tree was hit (plan tier: starter). It resets in about 10 days (around 2026-12-10 12:00 UTC). Comments are complete; targets show only the pinned node id.
+
+      Thread (open):
+
+      #1  [OPEN]  @anna  2026-11-01
+      Target: node 1:3  (layer not resolved)
+      "Make the CTA bigger"
+        └ reply @jan: "Use the primary size from the DS"
+        └ reply @petr: "Agreed, 56px tall?"
+        reactions: 👍 x2  👀 x1"
+    `);
+  });
+
+  it("doesn't ask for the tree again until the limit resets", async () => {
+    h = await connect({ fake: monthlyCap(), config: { treeTtlMs: 0 } });
+    await h.call("list_comments", { file: FILE_KEY });
+    await h.call("get_comments_summary", { file: FILE_KEY });
+    await h.call("get_comment_thread", { file: FILE_KEY, comment_id: "101" });
+    expect(h.fake.count(TREE_FETCH)).toBe(1);
+  });
+
+  it("render_comment_target fails with an error that says when the limit resets", async () => {
+    h = await connect({ fake: monthlyCap() });
+    const byComment = await h.call("render_comment_target", { file: FILE_KEY, comment_id: "101" });
+    expect(byComment.isError).toBe(true);
+    expect(byComment.text).toMatchInlineSnapshot(`"Error: Figma API 429 (rate limited) on GET /v1/files/FixtureKey123 — plan tier: starter, rate-limit type: low (View/Collab seat). Figma says retry in about 10 days (around 2026-12-10 12:00 UTC). On Starter plans, View/Collab seats get only 20 GET file / GET images requests a month; a Full or Dev seat, or a paid plan, raises the limit."`);
+
+    const byNode = await h.call("render_comment_target", { file: FILE_KEY, node_id: "1:3" });
+    expect(byNode.isError).toBe(true);
+    expect(byNode.text).toContain("Figma API 429 (rate limited) on GET /v1/images/FixtureKey123");
+  });
+
+  it("other tree errors still fail the call", async () => {
+    // Only rate limits fall back to unenriched comments; a 403 (e.g. a token
+    // without file_content:read) still surfaces as an error.
+    const fake = createFakeFigma((req) =>
+      TREE_FETCH.test(req.url.pathname)
+        ? new Response(JSON.stringify({ status: 403, err: "Forbidden" }), { status: 403 })
+        : undefined,
+    );
+    h = await connect({ fake });
+    const out = await h.call("list_comments", { file: FILE_KEY });
+    expect(out.isError).toBe(true);
+    expect(out.text).toMatch(/^Error: Figma API 403 \(forbidden\)/);
   });
 });

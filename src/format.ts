@@ -1,10 +1,15 @@
-import type { Reaction } from "./figma/types.js";
+import { hasCoords, type Reaction } from "./figma/types.js";
 import type { TargetNode } from "./figma/enrich.js";
 import { isResolved, type Thread } from "./figma/threads.js";
 
 export interface EnrichedThread {
   thread: Thread;
   target: TargetNode | null;
+  /**
+   * True when the file tree couldn't be fetched (e.g. rate-limited), so the
+   * target carries only the pinned node id: no layer name, path or hit-test.
+   */
+  layersUnavailable?: boolean;
 }
 
 const EMOJI: Record<string, string> = {
@@ -38,7 +43,20 @@ function renderReactions(reactions?: Reaction[]): string | null {
   return `reactions: ${parts.join("  ")}`;
 }
 
-function renderTarget(target: TargetNode | null): string {
+/** Where an unresolved thread is pinned, from its client_meta alone. */
+function unresolvedPin(et: EnrichedThread): string {
+  if (et.target) return `node ${et.target.nodeId}`;
+  const meta = et.thread.root.client_meta ?? null;
+  if (hasCoords(meta)) return `canvas point (${Math.round(meta.x)}, ${Math.round(meta.y)})`;
+  return "(unpinned)";
+}
+
+function renderTarget(et: EnrichedThread): string {
+  const { target } = et;
+  if (et.layersUnavailable) {
+    const pin = unresolvedPin(et);
+    return pin === "(unpinned)" ? "Target: (unpinned)" : `Target: ${pin}  (layer not resolved)`;
+  }
   if (!target) return "Target: (no node — unpinned or coordinates outside any node)";
   const inferred = target.inferred ? "  [inferred]" : "";
   const label = target.path || target.name;
@@ -47,14 +65,14 @@ function renderTarget(target: TargetNode | null): string {
 
 /** One compact block per thread. */
 export function formatThread(et: EnrichedThread): string {
-  const { thread, target } = et;
+  const { thread } = et;
   const root = thread.root;
   const status = isResolved(root) ? "RESOLVED" : "OPEN";
   const pin = root.order_id ? `#${root.order_id}` : `#${root.id}`;
   const lines: string[] = [];
 
   lines.push(`${pin}  [${status}]  @${root.user.handle}  ${shortDate(root.created_at)}`);
-  lines.push(renderTarget(target));
+  lines.push(renderTarget(et));
   lines.push(`"${root.message}"`);
 
   for (const reply of thread.replies) {
@@ -77,7 +95,9 @@ export function digestLine(et: EnrichedThread): string {
   const { thread, target } = et;
   const root = thread.root;
   const pin = root.order_id ? `#${root.order_id}` : `#${root.id}`;
-  const where = target ? (target.path || target.name) : "(unpinned)";
+  const where = et.layersUnavailable
+    ? unresolvedPin(et)
+    : target ? (target.path || target.name) : "(unpinned)";
   const msg = root.message.replace(/\s+/g, " ").slice(0, 100);
   return `${pin} ${where}: ${msg}`;
 }
